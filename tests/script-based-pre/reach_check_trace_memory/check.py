@@ -11,7 +11,9 @@ peaked at 1.9 GB where CBMC itself needed 0.27 GB. With
 
 The driver's peak is read from its own high-water mark (`VmHWM`), sampled while
 it runs. A sample can only be at or below the true peak, so the check cannot
-fail on a driver that stayed within the bound. Linux only.
+fail on a driver that stayed within the bound. The samples come from `/proc`, so
+the bound is checked on Linux only; elsewhere the harness still runs, and the
+`expected` file holds only the lines that hold on every platform.
 """
 
 import os
@@ -85,6 +87,9 @@ def run(label, extra_args):
 
 
 def main():
+    measure = sys.platform.startswith('linux')
+    if not measure:
+        print('No /proc on this platform: the memory bound is not checked.', file=sys.stderr)
     failed = False
     for label, args in [('reach checks on', []),
                         ('reach checks off', ['--no-assertion-reach-checks'])]:
@@ -94,7 +99,12 @@ def main():
         else:
             print(f'{label}: verification did not succeed\n{output}')
             failed = True
-        if driver_mb <= BOUND_MB:
+        if not measure:
+            continue
+        if driver_mb == 0:
+            print(f'{label}: kani-driver\'s memory was never sampled')
+            failed = True
+        elif driver_mb <= BOUND_MB:
             print(f'{label}: kani-driver stayed within its bound')
         else:
             print(f'{label}: kani-driver reached {driver_mb} MB, over its bound of {BOUND_MB} MB')
